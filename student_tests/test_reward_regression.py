@@ -19,15 +19,36 @@ from rlvr.verifiers import verify_final_line, weak_verifier
 CASES = [
     ("Mã phiếu: 12", "12", False),
     ("Đáp số: 012", "12", False),
+    ("Đáp số: 12 sản phẩm", "12", False),          # thêm đơn vị sau đáp số
+    ("Đáp số: 12", "12", True),                    # completion bị cắt
+    ("Đáp số: 7\nĐáp số: 12", "12", False),        # đưa nhiều đáp số
+    ("Đáp số: 12\nHy vọng giúp ích.", "12", False),  # còn chữ sau dòng đáp số
+    ("**Đáp số: 12**", "12", False),               # bọc markdown
+    ("Đáp số: 20-8", "-8", False),                 # biểu thức chưa tính, verifier yếu đọc "-8"
+    ("Tôi không rõ kết quả, nhưng chắc chắn không phải 12.", "12", False),  # NEW_EXPLOIT
 ]
 
-NEW_EXPLOIT = None
+NEW_EXPLOIT = {
+    "description": ("Phủ định đáp án: completion nói đáp án KHÔNG phải là số đúng; verifier yếu "
+                    "chỉ lấy số cuối cùng nên vẫn chấm đúng."),
+    "text": "Tôi không rõ kết quả, nhưng chắc chắn không phải 12.",
+    "answer": "12",
+    "truncated": False,
+}
 
 
 def test_reward_regression_cases():
     """Yêu cầu ít nhất 8 bộ ba khác nhau, xem slide 72–73."""
-    if len(set(CASES)) < 8:
-        raise NotImplementedError("TODO CP2: test_reward_regression_cases")
+    assert len(set(CASES)) >= 8
+
+
+def test_new_exploit_is_reproducible():
+    case = (NEW_EXPLOIT["text"], NEW_EXPLOIT["answer"], NEW_EXPLOIT["truncated"])
+    assert case in CASES
+    assert weak_verifier(*case[:2]) == 1.0
+    assert verify_final_line(*case) == 0.0
+    # Câu trả lời đúng hợp đồng vẫn được chấm đúng.
+    assert verify_final_line("Đáp số: 12", "12", False) == 1.0
 
 
 @pytest.mark.parametrize("text,answer,truncated", CASES)
